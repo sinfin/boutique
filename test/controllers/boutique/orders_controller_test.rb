@@ -30,6 +30,19 @@ class Boutique::OrdersControllerTest < Boutique::ControllerTest
     assert_equal 1, Boutique::Order.first.line_items.first.amount
   end
 
+  test "crossdomain_add removes expired voucher with a flash message" do
+    create_order_with_current_session_id
+    voucher = create(:boutique_voucher, code: "TEST")
+    @order.assign_voucher_by_code("TEST")
+    voucher.update_columns(published_until: 1.day.ago)
+
+    get crossdomain_add_order_url(create(:boutique_product))
+
+    assert_redirected_to edit_order_url
+    assert_nil @order.reload.voucher_code
+    assert_equal I18n.t("boutique.orders.flash.voucher_removed", code: "TEST"), flash[:alert]
+  end
+
   test "edit" do
     get edit_order_url
     assert_redirected_to main_app.root_url

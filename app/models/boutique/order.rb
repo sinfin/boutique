@@ -326,6 +326,7 @@ class Boutique::Order < Boutique::ApplicationRecord
 
   attr_accessor :force_address_validation
   attr_accessor :force_gift_recipient_notification_scheduled_for_validation
+  attr_reader :removed_voucher_code
 
   attribute :age_verification, :boolean
 
@@ -719,11 +720,7 @@ class Boutique::Order < Boutique::ApplicationRecord
                             subscription_recurring: nil,
                             subscription_starts_at: nil)
 
-          if voucher.present? && !voucher.relevant_for?(product)
-            # TODO: show message that voucher has been removed
-            self.voucher = nil
-            self.voucher_code = nil
-          end
+          remove_voucher_not_relevant_for(product)
         else
           line_items.build(product:,
                            amount:)
@@ -739,6 +736,8 @@ class Boutique::Order < Boutique::ApplicationRecord
       self.site = product.site
 
       after_add_line_item(additional_options)
+
+      remove_inapplicable_voucher
 
       save!
     end
@@ -1146,6 +1145,25 @@ class Boutique::Order < Boutique::ApplicationRecord
     def downcase_emails
       self.email = email.downcase.strip if email && email_changed?
       self.gift_recipient_email = gift_recipient_email.downcase.strip if gift_recipient_email && gift_recipient_email_changed?
+    end
+
+    def remove_voucher_not_relevant_for(product)
+      return if voucher_code.blank?
+
+      voucher_for_code = Boutique::Voucher.find_by_token_case_insensitive(voucher_code)
+      remove_voucher if voucher_for_code && !voucher_for_code.relevant_for?(product)
+    end
+
+    def remove_inapplicable_voucher
+      return if voucher_code.blank?
+
+      remove_voucher unless Boutique::Voucher.find_by_token_case_insensitive(voucher_code)&.applicable?
+    end
+
+    def remove_voucher
+      @removed_voucher_code = voucher_code
+      self.voucher = nil
+      self.voucher_code = nil
     end
 
     def validate_voucher_code(ignore_blank: true)
