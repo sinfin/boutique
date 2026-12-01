@@ -385,6 +385,86 @@ class Boutique::OrderTest < ActiveSupport::TestCase
     assert_equal 25, order.total_price
   end
 
+  test "add_line_item! removes expired voucher in cart mode" do
+    order = create(:boutique_order, line_items_count: 1)
+    product = order.line_items.first.product
+    voucher = create(:boutique_voucher, code: "TEST")
+    order.assign_voucher_by_code("TEST")
+    assert_equal voucher, order.voucher
+
+    voucher.update_columns(published_until: 1.day.ago)
+    order.add_line_item!(product)
+
+    assert_nil order.reload.voucher
+    assert_nil order.voucher_code
+    assert_equal "TEST", order.removed_voucher_code
+  end
+
+  test "add_line_item! keeps voucher relevant to another cart item in cart mode" do
+    order = create(:boutique_order, line_items_count: 1)
+    voucher = create(:boutique_voucher, code: "TEST", product_code: order.line_items.first.product.code)
+    order.assign_voucher_by_code("TEST")
+
+    order.add_line_item!(create(:boutique_product))
+
+    assert_equal voucher, order.reload.voucher
+    assert_nil order.removed_voucher_code
+  end
+
+  test "add_line_item! removes expired voucher" do
+    Boutique.config.stubs(:use_cart_in_orders).returns(false)
+    order = create(:boutique_order, line_items_count: 1)
+    product = order.line_items.first.product
+    voucher = create(:boutique_voucher, code: "TEST")
+    order.assign_voucher_by_code("TEST")
+
+    voucher.update_columns(published_until: 1.day.ago)
+    order.add_line_item!(product)
+
+    assert_nil order.reload.voucher
+    assert_nil order.voucher_code
+    assert_equal "TEST", order.removed_voucher_code
+  end
+
+  test "add_line_item! removes used up voucher" do
+    Boutique.config.stubs(:use_cart_in_orders).returns(false)
+    order = create(:boutique_order, line_items_count: 1)
+    product = order.line_items.first.product
+    voucher = create(:boutique_voucher, code: "TEST", number_of_allowed_uses: 1)
+    order.assign_voucher_by_code("TEST")
+
+    voucher.use!
+    order.add_line_item!(product)
+
+    assert_nil order.reload.voucher
+    assert_equal "TEST", order.removed_voucher_code
+  end
+
+  test "add_line_item! removes voucher limited to another product" do
+    Boutique.config.stubs(:use_cart_in_orders).returns(false)
+    order = create(:boutique_order, line_items_count: 1)
+    create(:boutique_voucher, code: "TEST", product_code: order.line_items.first.product.code)
+    order.assign_voucher_by_code("TEST")
+
+    order.add_line_item!(create(:boutique_product))
+
+    assert_nil order.reload.voucher
+    assert_equal "TEST", order.removed_voucher_code
+  end
+
+  test "add_line_item! keeps applicable voucher when product changes" do
+    Boutique.config.stubs(:use_cart_in_orders).returns(false)
+    order = create(:boutique_order, line_items_count: 1)
+    voucher = create(:boutique_voucher, code: "TEST")
+    order.assign_voucher_by_code("TEST")
+
+    order.add_line_item!(create(:boutique_product))
+
+    assert_equal voucher, order.reload.voucher
+    assert_equal "TEST", order.voucher_code
+    assert_nil order.removed_voucher_code
+  end
+
   test "confirm with voucher discount" do
     order = create(:boutique_order, :ready_to_be_confirmed)
     voucher = create(:boutique_voucher, code: "TEST", number_of_allowed_uses: 1)

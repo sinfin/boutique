@@ -78,6 +78,7 @@ cs:
 
       flash:
         product_unavailable: Produkt je aktuálně nedostupný, nelze ho objednat.
+        voucher_removed: Slevový kód %{code} už pro tuto objednávku neplatí, proto jsme ho odebrali.
 
       payment_methods:
         secured_by: Zabezpečeno

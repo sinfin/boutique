@@ -300,6 +300,10 @@ class Boutique::OrdersController < Boutique::ApplicationController
                                              renewed_subscription: subscription,
                                              additional_options: add_line_item_additional_options)
 
+      if current_order.removed_voucher_code
+        flash[:alert] = t("boutique.orders.flash.voucher_removed", code: current_order.removed_voucher_code)
+      end
+
       if params[VOUCHER_GET_PARAM_NAME]
         current_order.assign_voucher_by_code(params[VOUCHER_GET_PARAM_NAME])
       end
